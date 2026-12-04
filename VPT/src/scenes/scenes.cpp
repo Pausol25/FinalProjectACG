@@ -257,12 +257,12 @@ VPTScene buildSceneForestFog(const Film& film, Scene& scene, const ForestFogPara
 }
 
 VPTScene buildSceneTransmittanceTest(const Film& film, Scene&, double sigmaA,
-                                     double thickness, const Vector3D& background)
+                                     double thickness, const Vector3D& background, double slabMaxX)
 {
     VPTScene out;
     // Orthographic camera at z = 0 looking along +z (rays cover x in [-aspect, aspect], y in [-1, 1])
     out.cam = new OrtographicCamera(Matrix4x4(), film);
-    const vpt::AABB slab(Vector3D(-3.0, -3.0, 2.0), Vector3D(3.0, 3.0, 2.0 + thickness));
+    const vpt::AABB slab(Vector3D(-3.0, -3.0, 2.0), Vector3D(slabMaxX, 3.0, 2.0 + thickness));
     out.medium = new vpt::HomogeneousMedium(slab, sigmaA, 0.0, 0.0);
     out.settings.skyZenith = background;
     out.settings.skyHorizon = background;
@@ -271,18 +271,19 @@ VPTScene buildSceneTransmittanceTest(const Film& film, Scene&, double sigmaA,
     return out;
 }
 
-VPTScene buildSceneFurnaceTest(const Film& film, Scene&, double sigmaS, double g, bool heterogeneous)
+VPTScene buildSceneFurnaceTest(const Film& film, Scene&, double sigmaS, double g, bool heterogeneous,
+                               double sigmaA, double fovDeg)
 {
     VPTScene out;
     out.cam = new PerspectiveCamera(lookAt(Vector3D(0.0, 0.0, -6.0), Vector3D(0.0, 0.0, 0.0)),
-                                    Utils::degreesToRadians(40.0), film);
+                                    Utils::degreesToRadians(fovDeg), film);
     const vpt::AABB cube(Vector3D(-2.0, -2.0, -2.0), Vector3D(2.0, 2.0, 2.0));
     if (heterogeneous) {
-        // lab noise density (scale 1, 4 octaves), no height falloff; albedo = 1
-        out.medium = new vpt::FunctionMedium(cube, 0.0, sigmaS, g, 1.0, 4, false, 1.0, 32, 0.02);
+        // lab noise density (scale 1, 4 octaves), no height falloff; albedo = 1 if sigmaA = 0
+        out.medium = new vpt::FunctionMedium(cube, sigmaA, sigmaS, g, 1.0, 4, false, 1.0, 32, 0.02);
     }
     else {
-        out.medium = new vpt::HomogeneousMedium(cube, 0.0, sigmaS, g);   // albedo = 1
+        out.medium = new vpt::HomogeneousMedium(cube, sigmaA, sigmaS, g);   // albedo = 1 if sigmaA = 0
     }
     out.settings.skyZenith = Vector3D(1.0);
     out.settings.skyHorizon = Vector3D(1.0);

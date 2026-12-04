@@ -61,13 +61,19 @@ VPTScene buildSceneForestFog(const Film& film, Scene& scene, const ForestFogPara
 // Test 1 (section 5): purely absorbing slab (sigma_s = 0) of the given thickness in front
 // of a constant background B, seen with an orthographic camera (all rays cross the same
 // thickness). Every pixel must converge to B * exp(-sigma_a * thickness).
+// slabMaxX < 3: the slab only covers x in [-3, slabMaxX] (e.g. 0 = left half of the image),
+// so the rest of the image shows the bare background B.
 VPTScene buildSceneTransmittanceTest(const Film& film, Scene& scene,
-                                     double sigmaA, double thickness, const Vector3D& background);
+                                     double sigmaA, double thickness, const Vector3D& background,
+                                     double slabMaxX = 3.0);
 
 // Test 2 (section 5): white furnace. Medium with albedo 1 inside a uniform environment
 // of radiance 1, no surfaces and no sun. Every pixel must converge to 1 for any density.
 // heterogeneous = true: same test with the noise density (delta tracking must also give 1)
+// sigmaA > 0: control case (albedo < 1, energy is lost and the cube becomes visible).
+// fovDeg: the default 40 deg fills the frame with the cube; wider shows it against the sky.
 VPTScene buildSceneFurnaceTest(const Film& film, Scene& scene, double sigmaS, double g,
-                               bool heterogeneous = false);
+                               bool heterogeneous = false, double sigmaA = 0.0,
+                               double fovDeg = 40.0);
 
 #endif // VPT_SCENES_H

@@ -11,6 +11,8 @@
 #include "core/film.h"
 #include "core/scene.h"
 #include "core/utils.h"
+#include "app.h"
+#include "presentation.h"
 #include "media/rng.h"
 #include "scenes/pngwriter.h"
 #include "scenes/scenes.h"
@@ -40,7 +42,7 @@ const int CAMERA_VIEW = 3;
 // Render loop: jittered samples inside the pixel, a deterministic seed per pixel
 // (same image with any number of threads) and OpenMP over the rows.
 void raytraceVPT(Camera* cam, Shader* shader, Film* film, Scene& scene, int spp,
-                 uint32_t seedOffset = 0)
+                 uint32_t seedOffset)
 {
     const size_t resX = film->getWidth();
     const size_t resY = film->getHeight();
@@ -105,18 +107,18 @@ void renderAndSave(Film* film, Scene& scene, const VPTScene& vs, int spp, const 
     delete shader;
 }
 
-void applyCameraView(ForestFogParams& p)
+void applyCameraView(ForestFogParams& p, int view)
 {
-    if (CAMERA_VIEW == 1) {        // side: shafts cross the frame
+    if (view == 1) {        // side: shafts cross the frame
         p.camEye = Vector3D(-9.0, 1.7, 4.0);
         p.camTarget = Vector3D(4.0, 3.0, 15.0);
     }
-    else if (CAMERA_VIEW == 2) {   // under the tree, looking up towards the sun
+    else if (view == 2) {   // under the tree, looking up towards the sun
         p.camEye = Vector3D(1.2, 1.1, 7.0);
         p.camTarget = Vector3D(4.0, 5.5, 15.0);
         p.camFovDeg = 70.0;
     }
-    else if (CAMERA_VIEW == 3) {   // wide shot from higher up
+    else if (view == 3) {   // wide shot from higher up
         p.camEye = Vector3D(-3.0, 3.5, 0.5);
         p.camTarget = Vector3D(2.0, 2.0, 16.0);
         p.camFovDeg = 72.0;
@@ -124,13 +126,13 @@ void applyCameraView(ForestFogParams& p)
 }
 
 // Parameters of the forest scene for each stage (and the output name)
-ForestFogParams forestParams(int stage, std::string& renderName)
+ForestFogParams forestParams(int stage, std::string& renderName, int view)
 {
     ForestFogParams p;        // defaults in scenes/scenes.h
     p.sigmaS = 0.05;
     p.sigmaA = 0.008;
     p.g = 0.75;
-    applyCameraView(p);
+    applyCameraView(p, view);
     if (stage == 1) {
         p.fog = false;
         renderName = "01_forest_nofog";
@@ -177,7 +179,7 @@ void runConvergenceTest()
     for (int spp : spps) {
         Film a(W, H), b(W, H);
         Scene scene;
-        ForestFogParams p = forestParams(5, name);
+        ForestFogParams p = forestParams(5, name, CAMERA_VIEW);
         const VPTScene vs = buildSceneForestFog(a, scene, p);
         VolPathIntegrator shader(vs.medium, vs.sun, vs.settings);
         Shader* sh = &shader;
@@ -208,6 +210,18 @@ void runConvergenceTest()
     }
 }
 
+// Stage 4: one cell of the g x sigma_s grid (multiple scattering)
+ForestFogParams studyParams(double sigmaS, double g, int view)
+{
+    ForestFogParams p;
+    p.sigmaS = sigmaS;
+    p.sigmaA = 0.008;
+    p.g = g;
+    p.maxDepth = 64;
+    applyCameraView(p, view);
+    return p;
+}
+
 // Stage 4: parameter study, g x sigma_s grid with multiple scattering
 void runParameterStudy(int W, int H, int spp)
 {
@@ -217,12 +231,7 @@ void runParameterStudy(int W, int H, int spp)
         for (double g : gs) {
             Film film(W, H);
             Scene scene;
-            ForestFogParams p;
-            p.sigmaS = sigmaS;
-            p.sigmaA = 0.008;
-            p.g = g;
-            p.maxDepth = 64;
-            applyCameraView(p);
+            ForestFogParams p = studyParams(sigmaS, g, CAMERA_VIEW);
             const VPTScene vs = buildSceneForestFog(film, scene, p);
             char name[64];
             std::snprintf(name, sizeof(name), "04_study_s%.2f_g%.1f", sigmaS, g);
@@ -230,11 +239,25 @@ void runParameterStudy(int W, int H, int spp)
         }
 }
 
-int main()
+int main(int argc, char** argv)
 {
     std::cout << "\n----------------------------------------------\n"
               << "RT-ACG - Volumetric Path Tracer"
               << "\n----------------------------------------------\n" << std::endl;
+
+    // ACG.exe --presentation [--out DIR] [--spp-scale X]: all the presentation renders and
+    // numbers in one run (see presentation.cpp). Without arguments: the constants above.
+    PresentationOptions presOpts;
+    bool presentation = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--presentation") presentation = true;
+        else if (a == "--out" && i + 1 < argc) presOpts.outDir = argv[++i];
+        else if (a == "--spp-scale" && i + 1 < argc) presOpts.sppScale = std::stod(argv[++i]);
+        else { std::cerr << "Unknown argument: " << a << std::endl; return 1; }
+    }
+    if (presentation)
+        return runPresentation(presOpts);
 
     const bool isTest = SCENE == SceneId::TransmittanceTest || SCENE == SceneId::FurnaceTest ||
                         SCENE == SceneId::FurnaceTestHetero;
@@ -257,7 +280,7 @@ int main()
 
     switch (SCENE) {
     case SceneId::ForestFog: {
-        ForestFogParams p = forestParams(STAGE, renderName);
+        ForestFogParams p = forestParams(STAGE, renderName, CAMERA_VIEW);
         if (CAMERA_VIEW != 0)
             renderName += "_cam" + std::to_string(CAMERA_VIEW);
         vs = buildSceneForestFog(*film, myScene, p);

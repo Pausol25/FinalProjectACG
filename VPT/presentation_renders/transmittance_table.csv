@@ -1,0 +1,4 @@
+ray,origin_x,origin_y,origin_z,dir_x,dir_y,dir_z,length_m,T_reference_20000,T_raymarch_step0.25,T_raymarch_step0.25_mc,T_delta_tracking,delta_stderr,delta_samples,T_light_32,relerr_raymarch_pct,relerr_delta_pct,relerr_light32_pct
+"Ray 1 (y = 0.5 m)",0,0.5,0,0,0,1,30.000000,0.409715,0.410134,0.410682,0.410179,0.000246,4000000,0.429373,0.1022,0.1132,4.7981
+"Ray 2 (y = 1.5 m)",0,1.5,0,0,0,1,30.000000,0.638700,0.637611,0.637239,0.638505,0.000240,4000000,0.678768,-0.1705,-0.0305,6.2734
+"Ray 3 (y = 5.0 m)",0,5,0,0,0,1,30.000000,0.854182,0.853340,0.852849,0.854183,0.000176,4000000,0.843047,-0.0985,0.0002,-1.3036
